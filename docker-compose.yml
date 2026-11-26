@@ -1,0 +1,53 @@
+# Sobe o PostgreSQL, a API e o front-end com um único comando: docker compose up -d --build
+# Antes, copie .env.example para .env (os segredos ficam fora do código, RNF06).
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: semeie-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+    volumes:
+      - semeie-dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: semeie-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Semeie: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Jwt__Chave: ${JWT_CHAVE:?Defina JWT_CHAVE no arquivo .env}
+      Seed__AdminSenha: ${SEED_ADMIN_SENHA:?Defina SEED_ADMIN_SENHA no arquivo .env}
+      Seed__SenhaExemplo: ${SEED_SENHA_EXEMPLO:?Defina SEED_SENHA_EXEMPLO no arquivo .env}
+      # Origens do navegador autorizadas a chamar a API (o front-end), separadas por vírgula.
+      Cors__Origens: ${CORS_ORIGENS:-http://localhost:3000,http://localhost:5173}
+    ports:
+      - "${API_PORTA:-8080}:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # O navegador do usuário chama a API diretamente, então a URL é a de fora do Docker.
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+        VITE_MOSTRAR_DEMO: ${VITE_MOSTRAR_DEMO:-true}
+    container_name: semeie-frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${FRONT_PORTA:-3000}:80"
+
+volumes:
+  semeie-dados:
