@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -16,6 +17,9 @@ public sealed class OpcoesJwt
     /// <summary>RNF04: o token expira em no máximo 2 horas.</summary>
     public const int ExpiracaoMaximaMinutos = 120;
 
+    /// <summary>Vida padrão do token de acesso. Curto de propósito: depois de uma revogação, ele é o tempo máximo de "atraso".</summary>
+    public const int ExpiracaoPadraoMinutos = 15;
+
     /// <summary>Nomes curtos das claims gravadas no token.</summary>
     public const string ClaimId = "sub";
     public const string ClaimNome = "name";
@@ -27,7 +31,16 @@ public sealed class OpcoesJwt
     public string Chave { get; init; } = string.Empty;
     public string Emissor { get; init; } = "Semeie";
     public string Audiencia { get; init; } = "Semeie";
-    public int ExpiracaoMinutos { get; init; } = ExpiracaoMaximaMinutos;
+    public int ExpiracaoMinutos { get; init; } = ExpiracaoPadraoMinutos;
+
+    /// <summary>Vida do token de atualização (cookie HttpOnly), em dias. Pode ser revogado antes disso.</summary>
+    public int AtualizacaoDias { get; init; } = 7;
+
+    /// <summary>
+    /// SameSite do cookie de atualização: Lax (padrão) vale quando front-end e API estão no mesmo site
+    /// (ex.: localhost, ou subdomínios do mesmo domínio). Em sites diferentes use None (exige HTTPS).
+    /// </summary>
+    public string CookieSameSite { get; init; } = "Lax";
 
     public TimeSpan Validade => TimeSpan.FromMinutes(Math.Clamp(ExpiracaoMinutos, 1, ExpiracaoMaximaMinutos));
 
@@ -44,9 +57,19 @@ internal sealed class HashSenhaBCrypt : IHashSenha
     public bool Verificar(string senha, string hash) => BCrypt.Net.BCrypt.Verify(senha, hash);
 }
 
-/// <summary>RF02: gera o JWT com o id e o perfil do usuário.</summary>
+/// <summary>RF02: gera o JWT (curto) com o id e o perfil do usuário e o token de atualização (revogável).</summary>
 internal sealed class GeradorTokenJwt(IOptions<OpcoesJwt> opcoes, IRelogio relogio) : IGeradorToken
 {
+    public NovoTokenAtualizacao GerarAtualizacao()
+    {
+        var valor = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+        var expiraEm = relogio.Agora.AddDays(Math.Max(1, opcoes.Value.AtualizacaoDias));
+        return new NovoTokenAtualizacao(valor, CalcularHashAtualizacao(valor), expiraEm);
+    }
+
+    public string CalcularHashAtualizacao(string valor) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(valor)));
+
     public TokenGerado Gerar(Usuario usuario)
     {
         var config = opcoes.Value;

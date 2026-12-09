@@ -58,7 +58,7 @@ public sealed record LoginRequest
 
 /// <summary>Token de acesso e dados do usuário autenticado.</summary>
 /// <param name="Token">JWT a enviar no cabeçalho Authorization: Bearer {token}.</param>
-/// <param name="ExpiraEm">Momento de expiração do token (UTC), em até 2 horas.</param>
+/// <param name="ExpiraEm">Momento de expiração do token (UTC). O token é curto (15 min por padrão): o navegador o renova com o cookie HttpOnly de atualização.</param>
 /// <param name="Usuario">Usuário autenticado.</param>
 public sealed record LoginResponse(string Token, DateTime ExpiraEm, UsuarioResponse Usuario);
 
@@ -93,7 +93,7 @@ public sealed record AlterarSenhaRequest
     public string NovaSenha { get; init; } = string.Empty;
 }
 
-/// <summary>Dados públicos da conta. Nunca inclui a senha nem o hash (RNF07).</summary>
+/// <summary>Dados públicos da conta. Nunca inclui a senha nem o hash (RNF07). O documento vai mascarado (LGPD).</summary>
 public sealed record UsuarioResponse(
     Guid Id,
     string Nome,

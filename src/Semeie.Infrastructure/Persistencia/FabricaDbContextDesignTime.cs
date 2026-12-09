@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.Extensions.Options;
+using Semeie.Infrastructure.Seguranca;
 
 namespace Semeie.Infrastructure.Persistencia;
 
@@ -11,6 +13,11 @@ public sealed class FabricaDbContextDesignTime : IDesignTimeDbContextFactory<Sem
         var conexao = Environment.GetEnvironmentVariable("ConnectionStrings__Semeie")
             ?? "Host=localhost;Port=5432;Database=semeie;Username=semeie;Password=semeie";
         var options = new DbContextOptionsBuilder<SemeieDbContext>().UseNpgsql(conexao).Options;
-        return new SemeieDbContext(options);
+
+        // A chave só importa para gravar dados; para gerar migrations qualquer valor com 32+ caracteres serve.
+        var chave = Environment.GetEnvironmentVariable("Lgpd__ChaveCriptografia")
+            ?? "chave-usada-somente-para-gerar-migrations";
+        var protetor = new ProtetorDadosAesGcm(Options.Create(new OpcoesLgpd { ChaveCriptografia = chave }));
+        return new SemeieDbContext(options, protetor);
     }
 }

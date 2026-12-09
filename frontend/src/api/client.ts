@@ -1,7 +1,6 @@
 import type { ErroCampo, LoginResponse, RespostaErro } from "./types";
 
 const API_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8080").replace(/\/+$/, "");
-const CHAVE_SESSAO = "semeie.sessao";
 
 /** Erro devolvido pela API no formato padrão (RNF09), ou falha de rede. */
 export class ApiError extends Error {
@@ -19,31 +18,52 @@ export class ApiError extends Error {
 }
 
 // ---------- Sessão (token JWT) ----------
+//
+// O JWT (curto) vive só em memória: não vai para localStorage/sessionStorage, então um script malicioso na
+// página não consegue lê-lo. A sessão longa fica em um cookie HttpOnly que o navegador envia sozinho (credentials:
+// "include") e que o JavaScript não enxerga. Ao abrir ou recarregar o site, `renovarSessao` recupera o JWT.
 
 export type Sessao = LoginResponse;
 
+let sessaoAtual: Sessao | null = null;
+let renovacaoEmAndamento: Promise<Sessao | null> | null = null;
+let ouvinteRenovacao: ((sessao: Sessao) => void) | null = null;
+
 export function lerSessao(): Sessao | null {
-  try {
-    const bruto = localStorage.getItem(CHAVE_SESSAO);
-    if (!bruto) return null;
-    const sessao = JSON.parse(bruto) as Sessao;
-    if (!sessao.token || new Date(sessao.expiraEm).getTime() <= Date.now()) {
-      localStorage.removeItem(CHAVE_SESSAO);
-      return null;
-    }
-    return sessao;
-  } catch {
-    return null;
-  }
+  return sessaoAtual;
 }
 
 export function salvarSessao(sessao: Sessao | null) {
-  try {
-    if (sessao) localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
-    else localStorage.removeItem(CHAVE_SESSAO);
-  } catch {
-    // Armazenamento indisponível (modo privado): a sessão dura só enquanto a aba estiver aberta.
-  }
+  sessaoAtual = sessao;
+}
+
+/** Registrado pelo AuthProvider: avisa quando o JWT é renovado, para reagendar a próxima renovação. */
+export function aoRenovarSessao(ouvinte: ((sessao: Sessao) => void) | null) {
+  ouvinteRenovacao = ouvinte;
+}
+
+/**
+ * Troca o cookie de atualização por um novo JWT. Devolve null se não houver sessão (sem cookie, revogada,
+ * expirada ou conta desativada). Chamadas simultâneas compartilham a mesma requisição.
+ */
+export function renovarSessao(): Promise<Sessao | null> {
+  renovacaoEmAndamento ??= fetch(`${API_URL}/api/auth/atualizar`, {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    credentials: "include",
+  })
+    .then(async (resposta) => {
+      if (!resposta.ok) return null;
+      const sessao = (await resposta.json()) as Sessao;
+      sessaoAtual = sessao;
+      ouvinteRenovacao?.(sessao);
+      return sessao;
+    })
+    .catch(() => null)
+    .finally(() => {
+      renovacaoEmAndamento = null;
+    });
+  return renovacaoEmAndamento;
 }
 
 type OuvinteNaoAutenticado = () => void;
@@ -63,6 +83,8 @@ interface Opcoes {
   body?: unknown;
   query?: Query;
   signal?: AbortSignal;
+  /** Chamadas de autenticação (login, sair) não tentam renovar a sessão ao receber 401. */
+  semRenovar?: boolean;
 }
 
 function montarUrl(caminho: string, query?: Query) {
@@ -75,19 +97,19 @@ function montarUrl(caminho: string, query?: Query) {
   return url.toString();
 }
 
-export async function api<T>(caminho: string, { method = "GET", body, query, signal }: Opcoes = {}): Promise<T> {
-  const sessao = lerSessao();
+async function enviar(caminho: string, { method = "GET", body, query, signal }: Opcoes, token?: string) {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (sessao) headers.Authorization = `Bearer ${sessao.token}`;
+  if (token) headers.Authorization = `Bearer ${token}`;
 
-  let resposta: Response;
   try {
-    resposta = await fetch(montarUrl(caminho, query), {
+    return await fetch(montarUrl(caminho, query), {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
+      // Envia e recebe o cookie HttpOnly de atualização (a API libera a origem do front-end com credenciais).
+      credentials: "include",
     });
   } catch (erro) {
     if ((erro as Error).name === "AbortError") throw erro;
@@ -97,6 +119,20 @@ export async function api<T>(caminho: string, { method = "GET", body, query, sig
       mensagem: "Não foi possível falar com o servidor. Verifique sua conexão e se a API está no ar.",
     });
   }
+}
+
+export async function api<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
+  let sessao = lerSessao();
+  let resposta = await enviar(caminho, opcoes, sessao?.token);
+
+  // O JWT é curto. Se venceu, troca o cookie de atualização por um novo e repete a chamada uma vez.
+  if (resposta.status === 401 && sessao && !opcoes.semRenovar) {
+    const renovada = await renovarSessao();
+    if (renovada) {
+      sessao = renovada;
+      resposta = await enviar(caminho, opcoes, renovada.token);
+    }
+  }
 
   if (resposta.status === 204) return undefined as T;
 
@@ -104,7 +140,8 @@ export async function api<T>(caminho: string, { method = "GET", body, query, sig
   const dados = texto ? safeJson(texto) : undefined;
 
   if (!resposta.ok) {
-    // 401 com token enviado = sessão expirada ou inválida. No login (sem token) é só credencial errada.
+    // 401 com token enviado e sem como renovar = sessão encerrada (logout, conta desativada, expirou).
+    // No login (sem token) é só credencial errada.
     if (resposta.status === 401 && sessao) {
       salvarSessao(null);
       ouvinteNaoAutenticado?.();

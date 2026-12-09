@@ -79,6 +79,10 @@ namespace Semeie.Infrastructure.Persistencia.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<int>("Versao")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrganizacaoId");
@@ -167,6 +171,10 @@ namespace Semeie.Infrastructure.Persistencia.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<int>("Versao")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CampanhaId");
@@ -230,8 +238,12 @@ namespace Semeie.Infrastructure.Persistencia.Migrations
 
                     b.Property<string>("Cnpj")
                         .IsRequired()
-                        .HasMaxLength(14)
-                        .HasColumnType("character varying(14)");
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("CnpjHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Contato")
                         .IsRequired()
@@ -265,7 +277,7 @@ namespace Semeie.Infrastructure.Persistencia.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Cnpj")
+                    b.HasIndex("CnpjHash")
                         .IsUnique();
 
                     b.HasIndex("UsuarioResponsavelId")
@@ -274,6 +286,39 @@ namespace Semeie.Infrastructure.Persistencia.Migrations
                     b.HasIndex("Status", "Cidade");
 
                     b.ToTable("organizacoes", (string)null);
+                });
+
+            modelBuilder.Entity("Semeie.Domain.Entidades.TokenAtualizacao", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiraEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("RevogadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Hash")
+                        .IsUnique();
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("tokens_atualizacao", (string)null);
                 });
 
             modelBuilder.Entity("Semeie.Domain.Entidades.Usuario", b =>
@@ -295,8 +340,12 @@ namespace Semeie.Infrastructure.Persistencia.Migrations
 
                     b.Property<string>("Documento")
                         .IsRequired()
-                        .HasMaxLength(14)
-                        .HasColumnType("character varying(14)");
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("DocumentoHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -324,7 +373,7 @@ namespace Semeie.Infrastructure.Persistencia.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Documento")
+                    b.HasIndex("DocumentoHash")
                         .IsUnique();
 
                     b.HasIndex("Email")
@@ -381,6 +430,14 @@ namespace Semeie.Infrastructure.Persistencia.Migrations
                         .WithOne()
                         .HasForeignKey("Semeie.Domain.Entidades.Organizacao", "UsuarioResponsavelId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+            modelBuilder.Entity("Semeie.Domain.Entidades.TokenAtualizacao", b =>
+                {
+                    b.HasOne("Semeie.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 #pragma warning restore 612, 618

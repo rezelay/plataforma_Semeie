@@ -13,7 +13,9 @@ public sealed class UsuarioService(
     IOrganizacaoRepositorio organizacoes,
     VerificadorUnicidade unicidade,
     IHashSenha hashSenha,
-    IUnidadeDeTrabalho unidadeDeTrabalho)
+    ITokenAtualizacaoRepositorio tokensAtualizacao,
+    IUnidadeDeTrabalho unidadeDeTrabalho,
+    IRelogio relogio)
 {
     public async Task<UsuarioResponse> ObterAsync(Guid id, CancellationToken ct) =>
         (await ObterUsuarioAsync(id, ct)).ParaResposta();
@@ -46,11 +48,17 @@ public sealed class UsuarioService(
         await unidadeDeTrabalho.SalvarAsync(ct);
     }
 
-    /// <summary>Desativa a conta. A organização do responsável também é desativada.</summary>
+    /// <summary>
+    /// Desativa a conta (os dados pessoais são anonimizados) e revoga as sessões abertas: o token de acesso
+    /// ainda vale até expirar (15 min por padrão), mas não pode mais ser renovado. A organização do responsável também é desativada.
+    /// </summary>
     public async Task DesativarAsync(Guid id, CancellationToken ct)
     {
         var usuario = await ObterUsuarioAsync(id, ct);
         usuario.Desativar();
+
+        foreach (var token in await tokensAtualizacao.ListarAtivosDoUsuarioAsync(id, relogio.Agora, ct))
+            token.Revogar(relogio.Agora);
 
         if (usuario.Perfil == PerfilUsuario.Organizacao)
         {

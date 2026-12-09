@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Semeie.Application.Interfaces;
+using Semeie.Domain.Enums;
 using Semeie.Infrastructure.Persistencia;
+using Semeie.Infrastructure.Persistencia.Configuracoes;
 using Semeie.Infrastructure.Repositorios;
 using Semeie.Infrastructure.Seed;
 using Semeie.Infrastructure.Seguranca;
@@ -26,10 +28,13 @@ public static class DependencyInjection
         services.AddScoped<IDoacaoRepositorio, DoacaoRepositorio>();
         services.AddScoped<ICampanhaRepositorio, CampanhaRepositorio>();
         services.AddScoped<INotificacaoRepositorio, NotificacaoRepositorio>();
+        services.AddScoped<ITokenAtualizacaoRepositorio, TokenAtualizacaoRepositorio>();
         services.AddScoped<IConsultaImpacto, ConsultaImpacto>();
 
         services.Configure<OpcoesJwt>(configuration.GetSection(OpcoesJwt.Secao));
         services.Configure<OpcoesSeed>(configuration.GetSection(OpcoesSeed.Secao));
+        services.Configure<OpcoesLgpd>(configuration.GetSection(OpcoesLgpd.Secao));
+        services.AddSingleton<IProtetorDados, ProtetorDadosAesGcm>();
         services.AddSingleton<IHashSenha, HashSenhaBCrypt>();
         services.AddSingleton<IGeradorToken, GeradorTokenJwt>();
         services.AddSingleton<IRelogio, RelogioSistema>();
@@ -49,6 +54,39 @@ public static class DependencyInjection
         else
             await contexto.Database.EnsureCreatedAsync(ct);
 
+        await ProtegerDadosLegadosAsync(contexto, ct);
         await escopo.ServiceProvider.GetRequiredService<SemeadorDados>().SemearAsync(ct);
+    }
+
+    /// <summary>
+    /// LGPD: bancos criados antes da criptografia têm CPF/CNPJ em texto puro e sem hash. Aqui os registros ativos
+    /// são regravados (agora criptografados e com hash) e os das contas já desativadas são anonimizados. Roda a cada
+    /// inicialização, mas só encontra trabalho uma vez.
+    /// </summary>
+    private static async Task ProtegerDadosLegadosAsync(SemeieDbContext contexto, CancellationToken ct)
+    {
+        var usuarios = await contexto.Usuarios
+            .Where(u => EF.Property<string>(u, UsuarioConfiguracao.DocumentoHash) == null)
+            .ToListAsync(ct);
+        foreach (var usuario in usuarios)
+        {
+            if (usuario.Ativo)
+                contexto.Entry(usuario).Property(u => u.Documento).IsModified = true;
+            else
+                usuario.AnonimizarDados();
+        }
+
+        var organizacoes = await contexto.Organizacoes
+            .Where(o => EF.Property<string>(o, OrganizacaoConfiguracao.CnpjHash) == null)
+            .ToListAsync(ct);
+        foreach (var organizacao in organizacoes)
+        {
+            if (organizacao.Status == StatusOrganizacao.Desativada)
+                organizacao.AnonimizarDados();
+            else
+                contexto.Entry(organizacao).Property(o => o.Cnpj).IsModified = true;
+        }
+
+        await contexto.SaveChangesAsync(ct);
     }
 }

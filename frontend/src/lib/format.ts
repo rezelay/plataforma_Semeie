@@ -66,6 +66,8 @@ export function comFusoLocal(datetimeLocal: string): string {
 }
 
 export function formatarDocumento(doc: string): string {
+  // A API já devolve CPF/CNPJ mascarados (LGPD), por exemplo "***.456.789-**": não há o que formatar.
+  if (doc.includes("*")) return doc;
   const d = doc.replace(/\D/g, "");
   if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
   if (d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");

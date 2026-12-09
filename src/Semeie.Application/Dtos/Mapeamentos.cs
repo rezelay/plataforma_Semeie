@@ -1,3 +1,4 @@
+using Semeie.Domain.Comum;
 using Semeie.Domain.Entidades;
 
 namespace Semeie.Application.Dtos;
@@ -6,10 +7,11 @@ namespace Semeie.Application.Dtos;
 public static class Mapeamentos
 {
     public static UsuarioResponse ParaResposta(this Usuario u) =>
-        new(u.Id, u.Nome, u.Email, u.Documento, u.Cidade, u.Perfil, u.TipoDoador, u.Ativo, u.CriadoEm);
+        new(u.Id, u.Nome, u.Email, DocumentoFiscal.Mascarar(u.Documento), u.Cidade, u.Perfil, u.TipoDoador, u.Ativo, u.CriadoEm);
 
-    public static OrganizacaoResponse ParaResposta(this Organizacao o) =>
-        new(o.Id, o.Nome, o.Cnpj, o.Endereco, o.Cidade, o.Contato, o.CategoriasAceitas,
+    /// <summary>LGPD: o CNPJ só vai completo para quem precisa dele (o responsável e o administrador).</summary>
+    public static OrganizacaoResponse ParaResposta(this Organizacao o, bool cnpjCompleto = false) =>
+        new(o.Id, o.Nome, cnpjCompleto ? o.Cnpj : DocumentoFiscal.Mascarar(o.Cnpj), o.Endereco, o.Cidade, o.Contato, o.CategoriasAceitas,
             o.Status, o.MotivoReprovacao, o.CriadoEm, o.AnalisadaEm);
 
     public static DoacaoResponse ParaResposta(this Doacao d) =>

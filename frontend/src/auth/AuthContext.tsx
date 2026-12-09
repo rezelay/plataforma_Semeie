@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { aoPerderAutenticacao, lerSessao, salvarSessao, type Sessao } from "@/api/client";
+import { aoPerderAutenticacao, aoRenovarSessao, lerSessao, renovarSessao, salvarSessao, type Sessao } from "@/api/client";
 import { authApi } from "@/api/endpoints";
 import type { Usuario } from "@/api/types";
 
@@ -17,12 +17,16 @@ const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessao, setSessao] = useState<Sessao | null>(() => lerSessao());
+  // O JWT só existe em memória: ao abrir ou recarregar o site, tenta recuperar a sessão pelo cookie HttpOnly.
+  const [carregando, setCarregando] = useState(() => lerSessao() === null);
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
 
   const sair = useCallback(
     (mensagem?: string) => {
+      // Revoga o token de atualização no servidor (e apaga o cookie). Falha de rede não impede sair localmente.
+      authApi.sair().catch(() => undefined);
       salvarSessao(null);
       setSessao(null);
       qc.clear();
@@ -31,7 +35,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
-  // Ao receber 401 com token (sessão expirada), volta ao login guardando a página atual.
+  // Recuperação da sessão ao abrir o site e renovação do JWT (quando renovado, o estado acompanha).
+  useEffect(() => {
+    aoRenovarSessao(setSessao);
+    if (lerSessao() === null) {
+      renovarSessao().finally(() => setCarregando(false));
+    }
+    return () => aoRenovarSessao(null);
+  }, []);
+
+  // Ao receber 401 com token (sessão encerrada), volta ao login guardando a página atual.
   useEffect(() => {
     aoPerderAutenticacao(() => {
       setSessao(null);
@@ -43,14 +56,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => aoPerderAutenticacao(null);
   }, [navigate, location.pathname, location.search, qc]);
 
-  // Expira a sessão local no horário do token, mesmo sem nenhuma requisição.
+  // Renova o JWT um pouco antes de vencer, mesmo sem nenhuma requisição. Se não for possível (logout em outro lugar,
+  // conta desativada, cookie expirado), encerra a sessão local.
   useEffect(() => {
     if (!sessao) return;
     const restante = new Date(sessao.expiraEm).getTime() - Date.now();
+    const espera = Math.min(Math.max(restante - 60_000, 5_000), 2 ** 31 - 1);
     const id = window.setTimeout(() => {
-      sair("Sua sessão expirou. Entre novamente para continuar.");
-      navigate("/entrar", { replace: true });
-    }, Math.max(0, Math.min(restante, 2 ** 31 - 1)));
+      renovarSessao().then((nova) => {
+        if (nova) return;
+        sair("Sua sessão expirou. Entre novamente para continuar.");
+        navigate("/entrar", { replace: true });
+      });
+    }, espera);
     return () => window.clearTimeout(id);
   }, [sessao, sair, navigate]);
 
@@ -78,6 +96,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({ usuario: sessao?.usuario ?? null, entrar, sair, atualizarUsuario }),
     [sessao, entrar, sair, atualizarUsuario],
   );
+  // Enquanto a sessão é recuperada, não mostra nada: evita piscar a tela de login para quem já está logado.
+  if (carregando) return null;
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>;
 }
 

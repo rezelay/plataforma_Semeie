@@ -12,6 +12,7 @@ namespace Semeie.Tests.Suporte;
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     public const string ChaveJwt = "chave-de-teste-com-mais-de-32-caracteres-123456";
+    public const string ChaveLgpd = "chave-lgpd-de-teste-com-mais-de-32-caracteres-123";
     public const string AdminEmail = "admin@teste.org";
     public const string AdminSenha = "Admin12345";
 
@@ -22,6 +23,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Semeie", "Host=nao-usado");
         builder.UseSetting("Jwt:Chave", ChaveJwt);
+        builder.UseSetting("Lgpd:ChaveCriptografia", ChaveLgpd);
         builder.UseSetting("Seed:AdminEmail", AdminEmail);
         builder.UseSetting("Seed:AdminSenha", AdminSenha);
         builder.UseSetting("Seed:DadosExemplo", "false");

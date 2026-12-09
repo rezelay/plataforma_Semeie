@@ -49,6 +49,13 @@ public interface INotificacaoRepositorio
     void Adicionar(Notificacao notificacao);
 }
 
+public interface ITokenAtualizacaoRepositorio
+{
+    Task<TokenAtualizacao?> ObterPorHashAsync(string hash, CancellationToken ct = default);
+    Task<IReadOnlyList<TokenAtualizacao>> ListarAtivosDoUsuarioAsync(Guid usuarioId, DateTime agora, CancellationToken ct = default);
+    void Adicionar(TokenAtualizacao token);
+}
+
 public sealed record FiltroUsuarios(PerfilUsuario? Perfil = null, bool? Ativo = null);
 
 public sealed record FiltroOrganizacoes(

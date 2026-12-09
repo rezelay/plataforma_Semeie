@@ -28,6 +28,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Semeie: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       Jwt__Chave: ${JWT_CHAVE:?Defina JWT_CHAVE no arquivo .env}
+      Lgpd__ChaveCriptografia: ${LGPD_CHAVE:?Defina LGPD_CHAVE no arquivo .env}
       Seed__AdminSenha: ${SEED_ADMIN_SENHA:?Defina SEED_ADMIN_SENHA no arquivo .env}
       Seed__SenhaExemplo: ${SEED_SENHA_EXEMPLO:?Defina SEED_SENHA_EXEMPLO no arquivo .env}
       # Origens do navegador autorizadas a chamar a API (o front-end), separadas por vírgula.

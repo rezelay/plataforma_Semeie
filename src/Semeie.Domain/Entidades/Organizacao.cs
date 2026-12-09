@@ -73,6 +73,14 @@ public sealed class Organizacao : Entidade
             throw new ConflitoException("A organização já está desativada.");
 
         Status = StatusOrganizacao.Desativada;
+        AnonimizarDados();
+    }
+
+    /// <summary>LGPD: remove CNPJ e contato da organização desativada (o nome e o histórico são mantidos). Idempotente.</summary>
+    public void AnonimizarDados()
+    {
+        Cnpj = string.Empty;
+        Contato = "Removido";
     }
 
     public bool AceitaCategoria(CategoriaAlimento categoria) => CategoriasAceitas.Contains(categoria);

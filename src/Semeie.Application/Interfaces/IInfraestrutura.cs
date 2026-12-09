@@ -15,13 +15,23 @@ public interface IHashSenha
     bool Verificar(string senha, string hash);
 }
 
-/// <summary>RF02: emissão do token JWT.</summary>
+/// <summary>RF02: emissão do token JWT (curto) e do token de atualização (longo, revogável).</summary>
 public interface IGeradorToken
 {
     TokenGerado Gerar(Usuario usuario);
+
+    /// <summary>Gera um token de atualização aleatório. Só o hash é guardado no banco.</summary>
+    NovoTokenAtualizacao GerarAtualizacao();
+
+    /// <summary>Hash (SHA-256) usado para localizar um token de atualização sem guardá-lo em texto puro.</summary>
+    string CalcularHashAtualizacao(string valor);
 }
 
 public sealed record TokenGerado(string Token, DateTime ExpiraEm);
+
+/// <param name="Valor">Valor enviado ao navegador (cookie HttpOnly). Nunca é gravado.</param>
+/// <param name="Hash">Hash gravado no banco.</param>
+public sealed record NovoTokenAtualizacao(string Valor, string Hash, DateTime ExpiraEm);
 
 /// <summary>Confirma em uma única transação as alterações feitas pelos repositórios.</summary>
 public interface IUnidadeDeTrabalho

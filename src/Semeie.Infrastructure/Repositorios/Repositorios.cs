@@ -4,10 +4,12 @@ using Semeie.Application.Interfaces;
 using Semeie.Domain.Entidades;
 using Semeie.Domain.Enums;
 using Semeie.Infrastructure.Persistencia;
+using Semeie.Infrastructure.Persistencia.Configuracoes;
+using Semeie.Infrastructure.Seguranca;
 
 namespace Semeie.Infrastructure.Repositorios;
 
-internal sealed class UsuarioRepositorio(SemeieDbContext contexto) : IUsuarioRepositorio
+internal sealed class UsuarioRepositorio(SemeieDbContext contexto, IProtetorDados protetor) : IUsuarioRepositorio
 {
     public Task<Usuario?> ObterPorIdAsync(Guid id, CancellationToken ct = default) =>
         contexto.Usuarios.FirstOrDefaultAsync(u => u.Id == id, ct);
@@ -18,8 +20,16 @@ internal sealed class UsuarioRepositorio(SemeieDbContext contexto) : IUsuarioRep
     public Task<bool> EmailEmUsoAsync(string email, Guid? ignorarUsuarioId, CancellationToken ct = default) =>
         contexto.Usuarios.AnyAsync(u => u.Email == email && u.Id != ignorarUsuarioId, ct);
 
-    public Task<bool> DocumentoEmUsoAsync(string documento, Guid? ignorarUsuarioId, CancellationToken ct = default) =>
-        contexto.Usuarios.AnyAsync(u => u.Documento == documento && u.Id != ignorarUsuarioId, ct);
+    /// <summary>O documento está criptografado no banco: a comparação é feita pelo hash.</summary>
+    public Task<bool> DocumentoEmUsoAsync(string documento, Guid? ignorarUsuarioId, CancellationToken ct = default)
+    {
+        var hash = protetor.Hash(documento);
+        if (hash is null)
+            return Task.FromResult(false);
+
+        return contexto.Usuarios.AnyAsync(
+            u => EF.Property<string>(u, UsuarioConfiguracao.DocumentoHash) == hash && u.Id != ignorarUsuarioId, ct);
+    }
 
     public Task<ResultadoPaginado<Usuario>> ListarAsync(FiltroUsuarios filtro, Paginacao paginacao, CancellationToken ct = default)
     {
@@ -35,7 +45,7 @@ internal sealed class UsuarioRepositorio(SemeieDbContext contexto) : IUsuarioRep
     public void Adicionar(Usuario usuario) => contexto.Usuarios.Add(usuario);
 }
 
-internal sealed class OrganizacaoRepositorio(SemeieDbContext contexto) : IOrganizacaoRepositorio
+internal sealed class OrganizacaoRepositorio(SemeieDbContext contexto, IProtetorDados protetor) : IOrganizacaoRepositorio
 {
     public Task<Organizacao?> ObterPorIdAsync(Guid id, CancellationToken ct = default) =>
         contexto.Organizacoes.FirstOrDefaultAsync(o => o.Id == id, ct);
@@ -43,8 +53,16 @@ internal sealed class OrganizacaoRepositorio(SemeieDbContext contexto) : IOrgani
     public Task<Organizacao?> ObterPorResponsavelAsync(Guid usuarioId, CancellationToken ct = default) =>
         contexto.Organizacoes.FirstOrDefaultAsync(o => o.UsuarioResponsavelId == usuarioId, ct);
 
-    public Task<bool> CnpjEmUsoAsync(string cnpj, Guid? ignorarOrganizacaoId, CancellationToken ct = default) =>
-        contexto.Organizacoes.AnyAsync(o => o.Cnpj == cnpj && o.Id != ignorarOrganizacaoId, ct);
+    /// <summary>O CNPJ está criptografado no banco: a comparação é feita pelo hash.</summary>
+    public Task<bool> CnpjEmUsoAsync(string cnpj, Guid? ignorarOrganizacaoId, CancellationToken ct = default)
+    {
+        var hash = protetor.Hash(cnpj);
+        if (hash is null)
+            return Task.FromResult(false);
+
+        return contexto.Organizacoes.AnyAsync(
+            o => EF.Property<string>(o, OrganizacaoConfiguracao.CnpjHash) == hash && o.Id != ignorarOrganizacaoId, ct);
+    }
 
     public Task<ResultadoPaginado<Organizacao>> ListarAsync(
         FiltroOrganizacoes filtro, Paginacao paginacao, CancellationToken ct = default)
@@ -134,6 +152,20 @@ internal sealed class CampanhaRepositorio(SemeieDbContext contexto) : ICampanhaR
             .ToListAsync(ct);
 
     public void Adicionar(Campanha campanha) => contexto.Campanhas.Add(campanha);
+}
+
+internal sealed class TokenAtualizacaoRepositorio(SemeieDbContext contexto) : ITokenAtualizacaoRepositorio
+{
+    public Task<TokenAtualizacao?> ObterPorHashAsync(string hash, CancellationToken ct = default) =>
+        contexto.TokensAtualizacao.FirstOrDefaultAsync(t => t.Hash == hash, ct);
+
+    public async Task<IReadOnlyList<TokenAtualizacao>> ListarAtivosDoUsuarioAsync(
+        Guid usuarioId, DateTime agora, CancellationToken ct = default) =>
+        await contexto.TokensAtualizacao
+            .Where(t => t.UsuarioId == usuarioId && t.RevogadoEm == null && t.ExpiraEm > agora)
+            .ToListAsync(ct);
+
+    public void Adicionar(TokenAtualizacao token) => contexto.TokensAtualizacao.Add(token);
 }
 
 internal sealed class NotificacaoRepositorio(SemeieDbContext contexto) : INotificacaoRepositorio

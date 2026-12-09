@@ -26,7 +26,9 @@ import type {
 
 export const authApi = {
   login: (email: string, senha: string) =>
-    api<LoginResponse>("/api/auth/login", { method: "POST", body: { email, senha } }),
+    api<LoginResponse>("/api/auth/login", { method: "POST", body: { email, senha }, semRenovar: true }),
+  /** Revoga o token de atualização no servidor e apaga o cookie. */
+  sair: () => api<void>("/api/auth/sair", { method: "POST", semRenovar: true }),
   cadastrar: (dados: CadastroUsuarioRequest) =>
     api<Usuario>("/api/auth/cadastro", { method: "POST", body: dados }),
 };

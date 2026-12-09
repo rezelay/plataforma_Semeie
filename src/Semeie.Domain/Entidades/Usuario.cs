@@ -45,13 +45,26 @@ public sealed class Usuario : Entidade
 
     public void AlterarSenha(string novoHash) => SenhaHash = novoHash;
 
-    /// <summary>RF05: desativação da conta (exclusão lógica).</summary>
+    /// <summary>RF05: desativação da conta (exclusão lógica). LGPD: os dados pessoais são anonimizados.</summary>
     public void Desativar()
     {
         if (!Ativo)
             throw new ConflitoException("A conta já está desativada.");
 
         Ativo = false;
+        AnonimizarDados();
+    }
+
+    /// <summary>
+    /// LGPD: remove os dados pessoais (nome, e-mail, CPF/CNPJ, cidade) e mantém só o necessário para
+    /// preservar o histórico (id, perfil, datas). Idempotente. Libera e-mail e documento para novo cadastro.
+    /// </summary>
+    public void AnonimizarDados()
+    {
+        Nome = "Usuário removido";
+        Email = $"removido-{Id:N}@anonimo.invalid";
+        Documento = string.Empty;
+        Cidade = "Não informada";
     }
 
     public static string NormalizarEmail(string? email)

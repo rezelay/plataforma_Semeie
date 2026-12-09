@@ -5,7 +5,7 @@ using Semeie.Domain.Excecoes;
 namespace Semeie.Domain.Entidades;
 
 /// <summary>Pedido de arrecadação de uma organização verificada, com meta e prazo.</summary>
-public sealed class Campanha : Entidade
+public sealed class Campanha : EntidadeVersionada
 {
     public Guid OrganizacaoId { get; private set; }
     public string Titulo { get; private set; } = null!;

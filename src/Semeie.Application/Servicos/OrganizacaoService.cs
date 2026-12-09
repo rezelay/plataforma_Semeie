@@ -26,11 +26,11 @@ public sealed class OrganizacaoService(
 
         organizacoes.Adicionar(organizacao);
         await unidadeDeTrabalho.SalvarAsync(ct);
-        return organizacao.ParaResposta();
+        return organizacao.ParaResposta(cnpjCompleto: true);
     }
 
     public async Task<OrganizacaoResponse> ObterDoResponsavelAsync(Guid usuarioId, CancellationToken ct) =>
-        (await ObterDoResponsavelOuFalharAsync(usuarioId, ct)).ParaResposta();
+        (await ObterDoResponsavelOuFalharAsync(usuarioId, ct)).ParaResposta(cnpjCompleto: true);
 
     /// <summary>RF09: atualização dos dados. Se estava reprovada, volta para análise.</summary>
     public async Task<OrganizacaoResponse> AtualizarDoResponsavelAsync(Guid usuarioId, OrganizacaoRequest requisicao, CancellationToken ct)
@@ -40,18 +40,19 @@ public sealed class OrganizacaoService(
 
         organizacao.Atualizar(requisicao.ParaDominio());
         await unidadeDeTrabalho.SalvarAsync(ct);
-        return organizacao.ParaResposta();
+        return organizacao.ParaResposta(cnpjCompleto: true);
     }
 
     /// <summary>Organizações não verificadas só são visíveis ao responsável e ao administrador.</summary>
     public async Task<OrganizacaoResponse> ObterAsync(Guid id, UsuarioAutenticado solicitante, CancellationToken ct)
     {
         var organizacao = await ObterOuFalharAsync(id, ct);
-        var podeVer = organizacao.EstaVerificada
-            || solicitante.Perfil == PerfilUsuario.Administrador
+        var ehAdministradorOuResponsavel = solicitante.Perfil == PerfilUsuario.Administrador
             || organizacao.UsuarioResponsavelId == solicitante.Id;
 
-        return podeVer ? organizacao.ParaResposta() : throw new NaoEncontradoException("Organização não encontrada.");
+        return organizacao.EstaVerificada || ehAdministradorOuResponsavel
+            ? organizacao.ParaResposta(cnpjCompleto: ehAdministradorOuResponsavel)
+            : throw new NaoEncontradoException("Organização não encontrada.");
     }
 
     /// <summary>RF10: somente verificadas, com filtros por cidade e categoria.</summary>
@@ -64,7 +65,7 @@ public sealed class OrganizacaoService(
     public async Task<ResultadoPaginado<OrganizacaoResponse>> ListarTodasAsync(ConsultaOrganizacoesAdmin consulta, CancellationToken ct)
     {
         var filtro = new FiltroOrganizacoes(consulta.Status, consulta.Cidade);
-        return (await organizacoes.ListarAsync(filtro, consulta.ParaPaginacao(), ct)).Mapear(o => o.ParaResposta());
+        return (await organizacoes.ListarAsync(filtro, consulta.ParaPaginacao(), ct)).Mapear(o => o.ParaResposta(cnpjCompleto: true));
     }
 
     /// <summary>RF08: aprovação pelo administrador.</summary>
@@ -76,7 +77,7 @@ public sealed class OrganizacaoService(
             $"A organização {organizacao.Nome} foi verificada e já pode receber doações e criar campanhas.");
 
         await unidadeDeTrabalho.SalvarAsync(ct);
-        return organizacao.ParaResposta();
+        return organizacao.ParaResposta(cnpjCompleto: true);
     }
 
     /// <summary>RF08: reprovação com motivo. A organização é notificada e pode corrigir os dados.</summary>
@@ -88,7 +89,7 @@ public sealed class OrganizacaoService(
             $"O cadastro da organização {organizacao.Nome} foi reprovado. Motivo: {organizacao.MotivoReprovacao} Corrija os dados e reenvie.");
 
         await unidadeDeTrabalho.SalvarAsync(ct);
-        return organizacao.ParaResposta();
+        return organizacao.ParaResposta(cnpjCompleto: true);
     }
 
     /// <summary>RF11: desativação pelo administrador.</summary>

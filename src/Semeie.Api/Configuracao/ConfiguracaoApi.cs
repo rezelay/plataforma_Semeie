@@ -92,11 +92,14 @@ public static class ConfiguracaoApi
         return services.AddCors(options => options.AddPolicy(PoliticaCorsFrontEnd, politica =>
         {
             if (origens.Length > 0)
-                politica.WithOrigins(origens).AllowAnyHeader().AllowAnyMethod();
+                politica.WithOrigins(origens).AllowAnyHeader().AllowAnyMethod().AllowCredentials(); // cookie HttpOnly de atualização
         }));
     }
 
-    /// <summary>RF02, RF03, RNF03 e RNF04: autenticação por JWT, sem estado no servidor (RNF13).</summary>
+    /// <summary>
+    /// RF02, RF03, RNF03 e RNF04: autenticação por JWT. O token de acesso é curto e não guarda estado no servidor (RNF13);
+    /// a sessão longa fica no token de atualização, que é revogável (tabela tokens_atualizacao).
+    /// </summary>
     private static IServiceCollection AddAutenticacaoJwt(this IServiceCollection services, IConfiguration configuration)
     {
         var opcoes = configuration.GetSection(OpcoesJwt.Secao).Get<OpcoesJwt>() ?? new OpcoesJwt();

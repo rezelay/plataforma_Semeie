@@ -24,7 +24,7 @@ O front-end (pasta `frontend/`) oferece todas essas funções numa interface web
 | C# / .NET 10 (LTS) e ASP.NET Core Web API | API REST |
 | Entity Framework Core 10 + Npgsql | ORM e migrations |
 | PostgreSQL 17 (Docker) | Banco de dados relacional |
-| JWT (Bearer) | Autenticação sem estado |
+| JWT (Bearer) + token de atualização | JWT curto (15 min) e sessão renovável por cookie HttpOnly, revogável |
 | BCrypt | Hash de senhas com salt |
 | Swashbuckle (Swagger) | Documentação interativa |
 | xUnit + WebApplicationFactory + EF InMemory | Testes automatizados |
@@ -121,11 +121,21 @@ SEMEIE/
 
 | Tabela | Principais colunas | Relacionamentos |
 |---|---|---|
-| `usuarios` | nome, email (único), senha_hash, documento (CPF/CNPJ, único), cidade, perfil, tipo_doador, ativo | — |
-| `organizacoes` | nome, cnpj (único), endereço, cidade, contato, categorias aceitas, status, motivo de reprovação | 1:1 com o usuário responsável |
+| `usuarios` | nome, email (único), senha_hash, documento (CPF/CNPJ criptografado; unicidade pelo hash), cidade, perfil, tipo_doador, ativo | — |
+| `tokens_atualizacao` | hash do token, expira em, revogado em | N:1 usuário |
+| `organizacoes` | nome, cnpj (criptografado; unicidade pelo hash), endereço, cidade, contato, categorias aceitas, status, motivo de reprovação | 1:1 com o usuário responsável |
 | `doacoes` | descrição, categoria, quantidade, unidade, validade, perecível, preparado em, exposto em vitrine, endereço de coleta, status, datas de direcionamento, coleta e entrega | N:1 doador, N:1 organização, N:1 campanha |
-| `campanhas` | título, descrição, categoria, meta, unidade, cidade, data de término, status, quantidade arrecadada | N:1 organização |
+| `campanhas` | título, descrição, categoria, meta, unidade, cidade, data de término, status, quantidade arrecadada, versão (concorrência) | N:1 organização |
 | `notificacoes` | mensagem, lida | N:1 usuário, N:1 doação (opcional) |
+
+### Segurança e LGPD
+
+| Ponto | Como está resolvido |
+|---|---|
+| Revogação de sessão | O JWT dura 15 minutos (`Jwt__ExpiracaoMinutos`). A sessão longa fica em um **token de atualização** de 7 dias, guardado só como hash na tabela `tokens_atualizacao`. Logout (`POST /api/auth/sair`) e desativação da conta revogam o token: a conta desativada perde o acesso em no máximo 15 minutos. |
+| Token no navegador | O JWT fica só em memória no front-end. O token de atualização vai em **cookie HttpOnly** (`SameSite=Lax`, restrito a `/api/auth`), que o JavaScript da página não lê. Ao abrir ou recarregar o site, o front chama `POST /api/auth/atualizar` para recuperar a sessão. |
+| Concorrência | `campanhas` e `doacoes` têm a coluna `Versao`, conferida e incrementada em cada gravação. Duas requisições simultâneas sobre o mesmo registro: a segunda recebe **409** ("O registro foi alterado por outra requisição. Tente novamente.") em vez de sobrescrever a primeira. |
+| CPF e CNPJ (LGPD) | **Criptografados** no banco (AES-256-GCM, chave em `Lgpd__ChaveCriptografia`) e **mascarados** nas respostas (`***.456.789-**`). A unicidade (RN12) usa um hash HMAC-SHA256 em coluna separada. O CNPJ completo só vai para o responsável e para o administrador (verificação). Ao **desativar** a conta, nome, e-mail, documento e cidade são **anonimizados**. Bancos antigos, em texto puro, são protegidos sozinhos na primeira inicialização. |
 
 ---
 
@@ -161,6 +171,7 @@ Com um PostgreSQL local, defina as variáveis e execute:
 ```powershell
 $env:ConnectionStrings__Semeie = "Host=localhost;Port=5432;Database=semeie;Username=semeie;Password=sua-senha"
 $env:Jwt__Chave = "uma-chave-aleatoria-com-pelo-menos-32-caracteres"
+$env:Lgpd__ChaveCriptografia = "outra-chave-aleatoria-com-pelo-menos-32-caracteres"
 $env:Seed__AdminSenha = "Admin@12345"
 $env:Seed__SenhaExemplo = "Semeie@123"
 dotnet run --project src/Semeie.Api
@@ -231,7 +242,7 @@ Toda captura de tela também verifica que a página não tem rolagem horizontal.
 ```
 frontend/
 ├── src/
-│   ├── api/          client.ts (fetch + JWT + 401), types.ts (DTOs), endpoints.ts, queries.ts (TanStack Query)
+│   ├── api/          client.ts (fetch + JWT em memória + renovação), types.ts (DTOs), endpoints.ts, queries.ts (TanStack Query)
 │   ├── auth/         AuthContext (sessão), RequireRole (rotas por perfil), destino por perfil
 │   ├── components/
 │   │   ├── ui/       Button, Card/Badge, Field (Input/Select/Textarea/Checkbox), Modal/ConfirmDialog,
@@ -262,7 +273,7 @@ frontend/
 
 ### Comportamento
 
-- **Sessão:** o token JWT fica no `localStorage` e expira no horário devolvido pelo login. Qualquer 401 com token encerra a sessão e volta ao login, que guarda a página para voltar depois.
+- **Sessão:** o token JWT (curto) fica só em memória; a sessão é recuperada e renovada pelo cookie HttpOnly de atualização (`/api/auth/atualizar`). Se a renovação falhar (logout, conta desativada, expirou), o front encerra a sessão e volta ao login, que guarda a página para voltar depois.
 - **Rotas por perfil:** sem login, o usuário vai para `/entrar`. Com o perfil errado, vai para o painel do próprio perfil.
 - **Erros da API:** cada item de `erros[]` é ligado ao campo correspondente (borda vermelha, mensagem e `aria-invalid`). O campo `mensagem` aparece no topo quando não há campo correspondente (ex.: 409).
 - **Validação dupla:** o navegador aplica as mesmas regras (RN02, RN03, RN04, RN13, CPF/CNPJ e senha), mas a API continua sendo a fonte da verdade (RNF05).

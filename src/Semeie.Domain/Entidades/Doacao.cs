@@ -5,7 +5,7 @@ using Semeie.Domain.Excecoes;
 namespace Semeie.Domain.Entidades;
 
 /// <summary>Oferta de alimentos de um doador, acompanhada do cadastro até a entrega.</summary>
-public sealed class Doacao : Entidade
+public sealed class Doacao : EntidadeVersionada
 {
     /// <summary>RN06: prazo para a organização responder.</summary>
     public static readonly TimeSpan PrazoResposta = TimeSpan.FromHours(24);

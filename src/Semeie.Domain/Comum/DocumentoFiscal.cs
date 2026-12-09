@@ -11,6 +11,24 @@ public static class DocumentoFiscal
     public static string Normalizar(string? documento) =>
         new((documento ?? string.Empty).Where(char.IsDigit).ToArray());
 
+    /// <summary>
+    /// LGPD: versão mascarada para exibição. CPF: ***.456.789-** ; CNPJ: **.***.***/0001-** ; vazio continua vazio.
+    /// Já mascarado (contém "*") volta como está.
+    /// </summary>
+    public static string Mascarar(string? documento)
+    {
+        if (string.IsNullOrEmpty(documento) || documento.Contains('*'))
+            return documento ?? string.Empty;
+
+        var d = Normalizar(documento);
+        return d.Length switch
+        {
+            11 => $"***.{d.Substring(3, 3)}.{d.Substring(6, 3)}-**",
+            14 => $"**.***.***/{d.Substring(8, 4)}-**",
+            _ => new string('*', d.Length)
+        };
+    }
+
     public static bool CpfValido(string? documento)
     {
         var digitos = Normalizar(documento);

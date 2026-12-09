@@ -1,16 +1,21 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Semeie.Api.Erros;
 using Semeie.Application.Dtos;
 using Semeie.Application.Servicos;
+using Semeie.Infrastructure.Seguranca;
 
 namespace Semeie.Api.Controllers;
 
-/// <summary>Cadastro e login (rotas públicas).</summary>
+/// <summary>Cadastro, login e sessão (rotas públicas).</summary>
 [Route("api/auth")]
 [AllowAnonymous]
-public sealed class AuthController(AutenticacaoService servico) : ApiControllerBase
+public sealed class AuthController(AutenticacaoService servico, IOptions<OpcoesJwt> opcoesJwt) : ApiControllerBase
 {
+    /// <summary>Cookie HttpOnly com o token de atualização: o JavaScript da página não consegue lê-lo.</summary>
+    public const string CookieAtualizacao = "semeie_atualizacao";
+
     /// <summary>Cadastra um doador ou o representante de uma organização (RF01).</summary>
     /// <remarks>
     /// O doador informa o tipoDoador: PessoaFisica (com CPF), Empresa ou Restaurante (com CNPJ).
@@ -29,7 +34,10 @@ public sealed class AuthController(AutenticacaoService servico) : ApiControllerB
         return CreatedAtAction(nameof(UsuariosController.ObterMeusDados), "Usuarios", null, usuario);
     }
 
-    /// <summary>Autentica por e-mail e senha e devolve um token JWT válido por até 2 horas (RF02).</summary>
+    /// <summary>Autentica por e-mail e senha e devolve um token JWT curto (15 min por padrão) (RF02).</summary>
+    /// <remarks>
+    /// O token de atualização, usado para renovar o JWT, não vem no corpo: ele é gravado em um cookie HttpOnly.
+    /// </remarks>
     /// <response code="200">Login realizado.</response>
     /// <response code="400">E-mail ou senha não informados.</response>
     /// <response code="401">Credenciais incorretas ou conta desativada. A mensagem não indica qual campo está errado.</response>
@@ -37,6 +45,48 @@ public sealed class AuthController(AutenticacaoService servico) : ApiControllerB
     [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(RespostaErro), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(RespostaErro), StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult<LoginResponse>> Login(LoginRequest requisicao, CancellationToken ct) =>
-        Ok(await servico.LoginAsync(requisicao, ct));
+    public async Task<ActionResult<LoginResponse>> Login(LoginRequest requisicao, CancellationToken ct)
+    {
+        var sessao = await servico.LoginAsync(requisicao, ct);
+        Response.Cookies.Append(CookieAtualizacao, sessao.TokenAtualizacao, OpcoesCookie(sessao.TokenAtualizacaoExpiraEm));
+        return Ok(sessao.Resposta);
+    }
+
+    /// <summary>Emite um novo JWT a partir do cookie de atualização (o navegador o envia sozinho).</summary>
+    /// <response code="200">Novo token de acesso e dados do usuário.</response>
+    /// <response code="401">Sem cookie, token revogado ou expirado, ou conta desativada.</response>
+    [HttpPost("atualizar")]
+    [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RespostaErro), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<LoginResponse>> Atualizar(CancellationToken ct) =>
+        Ok(await servico.RenovarAsync(Request.Cookies[CookieAtualizacao], ct));
+
+    /// <summary>Encerra a sessão: revoga o token de atualização e apaga o cookie.</summary>
+    /// <response code="204">Sessão encerrada (também quando não havia sessão).</response>
+    [HttpPost("sair")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Sair(CancellationToken ct)
+    {
+        await servico.SairAsync(Request.Cookies[CookieAtualizacao], ct);
+        Response.Cookies.Delete(CookieAtualizacao, OpcoesCookie(null));
+        return NoContent();
+    }
+
+    /// <summary>Cookie só alcançável pelas rotas /api/auth, inacessível ao JavaScript e, por padrão, não enviado em requisições de outros sites.</summary>
+    private CookieOptions OpcoesCookie(DateTime? expiraEm)
+    {
+        var sameSite = Enum.TryParse<SameSiteMode>(opcoesJwt.Value.CookieSameSite, ignoreCase: true, out var modo)
+            ? modo
+            : SameSiteMode.Lax;
+
+        return new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = Request.IsHttps || sameSite == SameSiteMode.None,
+            SameSite = sameSite,
+            Path = "/api/auth",
+            IsEssential = true,
+            Expires = expiraEm is { } data ? new DateTimeOffset(DateTime.SpecifyKind(data, DateTimeKind.Utc)) : null
+        };
+    }
 }
