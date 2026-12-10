@@ -51,21 +51,25 @@ test("doação completa, do cadastro à entrega", async ({ page }, info) => {
     await expect(cartao).toBeVisible();
     await capturar(page, info, "20-org-recebidas");
     await cartao.getByRole("link", { name: /Ver detalhes/ }).click();
+    await expect(page).toHaveURL(/\/organizacao\/doacoes\/[0-9a-f-]+/);
 
+    // A lista de recebidas também tem botões "Aceitar doação" (um por doação pendente): durante a troca de
+    // página eles ainda estão na tela, então as ações são buscadas só dentro do painel da página de detalhe.
+    const acoes = page.getByTestId("acoes-organizacao");
     const cabecalho = page.locator("header").filter({ hasText: "Acompanhe cada" });
-    await page.getByRole("button", { name: "Aceitar doação" }).click();
+    await acoes.getByTestId("botao-aceitar-doacao").click();
     await expect(cabecalho).toContainText("Aceita");
 
-    await page.getByLabel("Data e horário da coleta").fill(dataHoraLocal(1, 14));
-    await page.getByRole("button", { name: "Agendar coleta" }).click();
+    await acoes.getByLabel("Data e horário da coleta").fill(dataHoraLocal(1, 14));
+    await acoes.getByTestId("botao-agendar-coleta").click();
     await expect(cabecalho).toContainText("Coleta agendada");
     await capturar(page, info, "21-org-coleta-agendada");
 
-    await page.getByRole("button", { name: "Registrar coleta" }).click();
+    await acoes.getByTestId("botao-registrar-coleta").click();
     await expect(cabecalho).toContainText("Coletada");
-    await page.getByRole("button", { name: "Confirmar entrega" }).click();
+    await acoes.getByTestId("botao-confirmar-entrega").click();
     await expect(cabecalho).toContainText("Entregue");
-    await expect(page.getByText("Entrega confirmada. Obrigado!")).toBeVisible();
+    await expect(acoes.getByText("Entrega confirmada. Obrigado!")).toBeVisible();
   });
 
   await test.step("doadora vê a linha do tempo completa e as notificações", async () => {

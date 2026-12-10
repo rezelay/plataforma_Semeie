@@ -191,7 +191,7 @@ export function DonationDetailPage() {
         <div className="grid content-start gap-6">
           {perfil === "Doador" && <AcoesDoador doacao={d} />}
           {perfil === "Organizacao" && (
-            <Card>
+            <Card data-testid="acoes-organizacao">
               <CardHeader eyebrow="Sua ação" title="Próximo passo" />
               {aguardandoResposta(d) && <Countdown ate={d.prazoRespostaAte!} className="mt-4" />}
               <div className="mt-5">

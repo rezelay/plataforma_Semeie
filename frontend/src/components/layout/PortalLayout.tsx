@@ -113,6 +113,7 @@ export function PortalLayout({ perfil }: { perfil: PerfilUsuario }) {
           <button
             type="button"
             onClick={encerrar}
+            data-testid="botao-sair"
             aria-label="Sair da conta"
             title="Sair"
             className="ml-auto grid size-10 shrink-0 place-items-center rounded-full text-white/75 hover:bg-white/10 hover:text-white"
@@ -131,6 +132,7 @@ export function PortalLayout({ perfil }: { perfil: PerfilUsuario }) {
               <button
                 type="button"
                 onClick={encerrar}
+                data-testid="botao-sair"
                 className="rounded-full px-3 py-2 text-xs font-extrabold hover:bg-primary/6"
               >
                 Sair

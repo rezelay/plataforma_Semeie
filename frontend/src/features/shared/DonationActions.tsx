@@ -54,7 +54,14 @@ export function ScheduleForm({ doacao, onDone }: { doacao: Doacao; onDone?: () =
         help="Até o fim do dia de validade do alimento."
         error={erro ?? undefined}
       />
-      <Button type="submit" variant="dark" loading={acao.isPending} iconLeft="calendar" className="sm:mt-[1.65rem]">
+      <Button
+        type="submit"
+        variant="dark"
+        loading={acao.isPending}
+        iconLeft="calendar"
+        className="sm:mt-[1.65rem]"
+        data-testid="botao-agendar-coleta"
+      >
         {reagendar ? "Reagendar" : "Agendar coleta"}
       </Button>
     </form>
@@ -102,7 +109,12 @@ export function OrgDonationActions({ doacao, compacto }: { doacao: Doacao; compa
       {doacao.status === "Cadastrada" &&
         (prazoAberto ? (
           <div className="flex flex-wrap gap-3">
-            <Button onClick={() => aceitar.mutate(undefined)} loading={aceitar.isPending} iconLeft="check">
+            <Button
+              onClick={() => aceitar.mutate(undefined)}
+              loading={aceitar.isPending}
+              iconLeft="check"
+              data-testid="botao-aceitar-doacao"
+            >
               Aceitar doação
             </Button>
             <Button variant="danger" onClick={() => setDialogo("recusar")}>
@@ -122,12 +134,16 @@ export function OrgDonationActions({ doacao, compacto }: { doacao: Doacao; compa
           loading={coleta.isPending}
           iconLeft="truck"
           className="w-fit"
+          data-testid="botao-registrar-coleta"
         >
           Registrar coleta
         </Button>
       )}
       {doacao.status === "Coletada" && (
-        <Button onClick={() => entrega.mutate(undefined)} loading={entrega.isPending} iconLeft="heart" className="w-fit">
+        <Button onClick={() => entrega.mutate(undefined)} loading={entrega.isPending} iconLeft="heart"
+          className="w-fit"
+          data-testid="botao-confirmar-entrega"
+        >
           Confirmar entrega
         </Button>
       )}

@@ -20,9 +20,16 @@ export async function entrar(page: Page, conta: { email: string; senha: string }
   await expect(page).not.toHaveURL(/\/entrar/);
 }
 
+/**
+ * A sessão vive em um cookie HttpOnly (o JWT fica só em memória), então limpar o localStorage não desloga:
+ * é preciso usar o botão "Sair" da área logada, que revoga o token no servidor e apaga o cookie.
+ * Há um botão na barra lateral (desktop) e outro no cabeçalho (celular); usamos o que estiver visível.
+ */
 export async function sair(page: Page) {
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/");
+  const revogacao = page.waitForResponse((r) => r.url().endsWith("/api/auth/sair") && r.request().method() === "POST");
+  await page.getByTestId("botao-sair").filter({ visible: true }).click();
+  await revogacao;
+  await expect(page).toHaveURL(/\/entrar/);
 }
 
 /** Captura de tela por projeto (desktop/celular), para conferência visual. */
